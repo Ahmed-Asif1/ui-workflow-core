@@ -1,0 +1,149 @@
+# Self-contained GitHub Actions PR workflow for `@ui-workflow/core`.
+# Copy this file to `.github/workflows/ui-workflow-pr.yml` in any repository — no local action folder required.
+#
+# SAFE FORK PR SETUP (IMPORTANT):
+#   - Always trigger on `pull_request` (or `deployment_status` for preview URLs).
+#   - NEVER use `pull_request_target` together with `--trust-build` or untrusted fork checkouts,
+#     because `pull_request_target` runs with write tokens and repository secrets.
+#   - Static source checks and preview-URL checks never execute your repository's npm scripts.
+#   - All third-party actions below are pinned to exact commit SHAs with minimal `permissions:`.
+
+name: UI Check on Pull Requests
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'app/**'
+      - 'pages/**'
+      - 'components/**'
+      - 'styles/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'tailwind.config.*'
+      - 'next.config.*'
+      - '.ui-workflow.json'
+  # Optional: auto-run when Vercel, Netlify, or Cloudflare Pages posts a preview deployment URL.
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: 'Preview URL (Vercel / Netlify / Cloudflare)'
+        required: false
+        type: string
+      base_url:
+        description: 'Production / live URL to compare against'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+concurrency:
+  group: ui-workflow-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-pr-proof:
+    name: UI Check (New Issues Only)
+    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    # Optional pre-baked image with Node 22 + Playwright Chromium (<20s runs):
+    # container: ghcr.io/<your-org>/ui-workflow-ci:latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Run UI Workflow PR Proof
+        id: run_diff
+        continue-on-error: true
+        env:
+          INPUT_PREVIEW_URL: ${{ inputs.preview_url || github.event.deployment_status.target_url || vars.UI_WORKFLOW_PREVIEW_URL }}
+          INPUT_BASE_URL: ${{ inputs.base_url || vars.UI_WORKFLOW_BASE_URL }}
+          GITHUB_BASE_REF_DEFAULT: ${{ github.base_ref }}
+          UI_WORKFLOW_ROUTES: '/'
+          UI_WORKFLOW_MASK: '[data-visual-mask]'
+        run: |
+          set -euo pipefail
+          ARGS=(diff --new-only --deterministic --pr-proof --export-report ui-workflow-report)
+          if [ -n "$UI_WORKFLOW_ROUTES" ]; then
+            ARGS+=(--routes "$UI_WORKFLOW_ROUTES")
+          fi
+          if [ -n "$UI_WORKFLOW_MASK" ]; then
+            ARGS+=(--mask "$UI_WORKFLOW_MASK")
+          fi
+          if [ -n "$INPUT_PREVIEW_URL" ] && [ -n "$INPUT_BASE_URL" ]; then
+            ARGS+=(--url "$INPUT_PREVIEW_URL" --base-url "$INPUT_BASE_URL")
+          else
+            ARGS+=(--project . --base "origin/${GITHUB_BASE_REF_DEFAULT:-main}")
+          fi
+          npx -y @ui-workflow/core "${ARGS[@]}" > ui-workflow-proof.md
+          cat ui-workflow-proof.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload interactive Before/After HTML report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-workflow-proof-report
+          path: ui-workflow-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Post or update sticky PR summary comment
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799c91a # v7.0.1
+        with:
+          script: |
+            const fs = require('node:fs');
+            if (!fs.existsSync('ui-workflow-proof.md')) return;
+            const body = fs.readFileSync('ui-workflow-proof.md', 'utf8');
+            const marker = '<!-- ui-workflow-pr-proof -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Upload SARIF report to GitHub Code Scanning (optional)
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        run: npx -y @ui-workflow/core audit --project . --sarif > ui-workflow.sarif
+
+      - name: Publish SARIF
+        if: always() && github.event_name == 'pull_request' && hashFiles('ui-workflow.sarif') != ''
+        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5171334d58593da47 # v3.28.18
+        with:
+          sarif_file: ui-workflow.sarif
+
+      - name: Fail check if new blocking issues were found
+        if: steps.run_diff.outcome == 'failure'
+        run: |
+          echo "New blocking visual, accessibility, or security issues were found in this PR."
+          exit 1

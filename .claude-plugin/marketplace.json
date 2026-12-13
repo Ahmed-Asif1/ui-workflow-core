@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "ui-workflow-core",
+  "owner": {
+    "name": "Ahmed Asif",
+    "url": "https://github.com/Ahmed-Asif1/ui-workflow-core"
+  },
+  "metadata": {
+    "description": "Local-first UI visual diff, accessibility, contrast, layout, and frontend security checks for Claude Code, Claude Desktop, Cursor, Codex, and Antigravity."
+  },
+  "plugins": [
+    {
+      "name": "ui-workflow",
+      "description": "Catch newly introduced visual, accessibility, contrast, layout, and frontend security bugs on every edit and PR — with Before/After diffs, 4-stage security review, and local UI Design Studio.",
+      "version": "0.2.4",
+      "author": {
+        "name": "Ahmed Asif",
+        "url": "https://github.com/Ahmed-Asif1/ui-workflow-core"
+      },
+      "source": "./plugins/ui-workflow",
+      "category": "development",
+      "tags": [
+        "ui",
+        "visual-diff",
+        "accessibility",
+        "contrast",
+        "security",
+        "pr-proof",
+        "mcp"
+      ]
+    }
+  ]
+}

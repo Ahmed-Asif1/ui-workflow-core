@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ui-design-workflow": {
+      "command": "ui-workflow-mcp",
+      "args": []
+    }
+  }
+}

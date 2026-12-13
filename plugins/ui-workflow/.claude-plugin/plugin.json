@@ -1,0 +1,11 @@
+{
+  "name": "ui-workflow",
+  "version": "0.1.0",
+  "description": "Local-first UI visual diff, accessibility, contrast, layout, and frontend security checks (MCP tools, slash commands, review skills, and local UI Design Studio).",
+  "author": {
+    "name": "Ahmed Asif",
+    "url": "https://github.com/Ahmed-Asif1/ui-workflow-core"
+  },
+  "repository": "https://github.com/Ahmed-Asif1/ui-workflow-core",
+  "keywords": ["ui", "visual-diff", "accessibility", "wcag", "security", "pr-proof", "mcp"]
+}

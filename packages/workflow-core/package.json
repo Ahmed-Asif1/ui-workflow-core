@@ -1,0 +1,113 @@
+{
+  "name": "@ui-workflow/core",
+  "version": "0.2.4",
+  "description": "Local-first UI visual diff, accessibility, WCAG contrast, layout, and frontend security CLI, MCP server, and Studio workbench.",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ahmed-Asif1/ui-workflow-core.git",
+    "directory": "packages/workflow-core"
+  },
+  "homepage": "https://www.npmjs.com/package/@ui-workflow/core",
+  "bugs": {
+    "url": "https://github.com/Ahmed-Asif1/ui-workflow-core/issues"
+  },
+  "keywords": [
+    "ui",
+    "visual-diff",
+    "accessibility",
+    "wcag",
+    "security",
+    "mcp",
+    "claude",
+    "cursor",
+    "github-actions",
+    "playwright"
+  ],
+  "type": "module",
+  "bin": {
+    "core": "ui-workflow-cli.mjs",
+    "ui-workflow": "ui-workflow-cli.mjs",
+    "ui-workflow-mcp": "mcp-server.mjs"
+  },
+  "scripts": {
+    "prepack": "node ../../scripts/bundle-studio-dist.mjs prepare",
+    "postpack": "node ../../scripts/bundle-studio-dist.mjs clean"
+  },
+  "files": [
+    "*.mjs",
+    "*.d.ts",
+    "!pptx-mcp.mjs",
+    "!studio-cloud-sync.mjs",
+    "!video-mcp.mjs",
+    "!video-render.mjs",
+    "!video-spec.mjs",
+    "providers/*.mjs",
+    "studio-dist/**",
+    "LICENSE",
+    "README.md",
+    "package.json"
+  ],
+  "exports": {
+    ".": "./index.mjs",
+    "./runner": "./runner.mjs",
+    "./run-spec": "./run-spec.mjs",
+    "./ledger": "./ledger.mjs",
+    "./studio-server": "./studio-server.mjs",
+    "./studio-settings": "./studio-settings.mjs",
+    "./mcp-server": "./mcp-server.mjs",
+    "./provider-session": "./provider-session.mjs",
+    "./providers/openrouter": "./providers/openrouter.mjs",
+    "./project-memory": "./project-memory.mjs",
+    "./local-jobs": "./local-jobs.mjs",
+    "./contracts": {
+      "types": "./studio-contract.d.ts"
+    },
+    "./providers/gemini": "./providers/gemini.mjs",
+    "./providers/groq": "./providers/groq.mjs",
+    "./provider-agent": "./provider-agent.mjs",
+    "./credential-store": "./credential-store.mjs",
+    "./reviewed-apply": "./reviewed-apply.mjs",
+    "./studio-workspace": "./studio-workspace.mjs",
+    "./workflow-catalog": "./workflow-catalog.mjs",
+    "./mcp-feedback": "./mcp-feedback.mjs",
+    "./proposal-input": "./proposal-input.mjs",
+    "./ui-quality-security": "./ui-quality-security.mjs",
+    "./workflow-modules": "./workflow-modules.mjs",
+    "./change-review": "./change-review.mjs",
+    "./design-blueprints": "./design-blueprints.mjs",
+    "./design-ref-firecrawl": "./design-ref-firecrawl.mjs",
+    "./skills-registry": "./skills-registry.mjs",
+    "./setup-modules": "./setup-modules.mjs",
+    "./mcp-connect": "./mcp-connect.mjs",
+    "./project-rules": "./project-rules.mjs",
+    "./report-export": "./report-export.mjs",
+    "./visual-diff": "./visual-diff.mjs",
+    "./visual-baseline": "./visual-baseline.mjs",
+    "./workflow-runner": "./workflow-runner.mjs",
+    "./mcpb-bundle": "./mcpb-bundle.mjs",
+    "./brand": "./brand.mjs",
+    "./project-init": "./project-init.mjs",
+    "./project-autodetect": "./project-autodetect.mjs",
+    "./project-analysis": "./project-analysis.mjs",
+    "./proof-bundle": "./proof-bundle.mjs",
+    "./telemetry": "./telemetry.mjs"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "playwright-core": "1.62.1",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0"
+  },
+  "optionalDependencies": {
+    "axe-core": "^4.14.1"
+  }
+}

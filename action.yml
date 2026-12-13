@@ -1,0 +1,201 @@
+name: 'UI Workflow PR Proof'
+description: 'Check pull requests for newly introduced visual, accessibility, and frontend security bugs with a Before/After HTML report.'
+author: 'UI Design Studio'
+
+inputs:
+  preview-url:
+    description: 'Preview deployment URL (Vercel, Netlify, or Cloudflare Pages). Auto-detected from deployment_status when omitted.'
+    required: false
+    default: ''
+  base-url:
+    description: 'Live or production URL to compare against when using preview-url.'
+    required: false
+    default: ''
+  base-ref:
+    description: 'Git branch or ref to compare against when not comparing two URLs.'
+    required: false
+    default: ''
+  routes:
+    description: 'Comma-separated list of pages to check (up to 8, e.g. /,/pricing).'
+    required: false
+    default: ''
+  mask-selectors:
+    description: 'Comma-separated CSS selectors for dynamic areas to mask (e.g. .timestamp,.avatar).'
+    required: false
+    default: ''
+  deterministic:
+    description: 'Freeze Date and Math.random before screenshots to prevent flaky diffs (true or false).'
+    required: false
+    default: 'true'
+  new-only:
+    description: 'Highlight and gate only newly introduced issues in this PR (true or false).'
+    required: false
+    default: 'true'
+  threshold:
+    description: 'Perceptual color diff threshold between 0.02 and 0.4.'
+    required: false
+    default: '0.1'
+  working-directory:
+    description: 'Project folder to check.'
+    required: false
+    default: '.'
+  package-spec:
+    description: 'npm package spec or local path to @ui-workflow/core.'
+    required: false
+    default: '@ui-workflow/core'
+  post-comment:
+    description: 'Post or update one sticky PR summary comment (true or false).'
+    required: false
+    default: 'true'
+  upload-artifact:
+    description: 'Upload the interactive Before/After HTML report as a workflow artifact (true or false).'
+    required: false
+    default: 'true'
+  artifact-name:
+    description: 'Name of the uploaded Before/After HTML report artifact.'
+    required: false
+    default: 'ui-workflow-proof-report'
+  github-token:
+    description: 'GitHub token used to post the sticky PR comment.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  passed:
+    description: 'true if no new blocking issues were found, false otherwise.'
+    value: ${{ steps.run_diff.outputs.passed }}
+  report-dir:
+    description: 'Path to the generated interactive Before/After report directory.'
+    value: ${{ steps.run_diff.outputs.report_dir }}
+  pr-proof-path:
+    description: 'Path to the generated PR proof Markdown file.'
+    value: ${{ steps.run_diff.outputs.pr_proof_path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Node.js 22
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '22'
+
+    - name: Run UI check (new issues only)
+      id: run_diff
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_PREVIEW_URL: ${{ inputs.preview-url }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_BASE_REF: ${{ inputs.base-ref }}
+        INPUT_ROUTES: ${{ inputs.routes }}
+        INPUT_MASK_SELECTORS: ${{ inputs.mask-selectors }}
+        INPUT_DETERMINISTIC: ${{ inputs.deterministic }}
+        INPUT_NEW_ONLY: ${{ inputs.new-only }}
+        INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_PACKAGE_SPEC: ${{ inputs.package-spec }}
+        DEPLOY_TARGET_URL: ${{ github.event.deployment_status.target_url }}
+        DEPLOY_ENV_URL: ${{ github.event.deployment_status.environment_url }}
+        GITHUB_BASE_REF_DEFAULT: ${{ github.base_ref }}
+      run: |
+        set -euo pipefail
+        PREVIEW_URL="${INPUT_PREVIEW_URL:-${DEPLOY_TARGET_URL:-${DEPLOY_ENV_URL:-}}}"
+        BASE_URL="${INPUT_BASE_URL:-}"
+        BASE_REF="${INPUT_BASE_REF:-origin/${GITHUB_BASE_REF_DEFAULT:-main}}"
+        REPORT_DIR="ui-workflow-report"
+        PROOF_FILE="ui-workflow-proof.md"
+
+        ARGS=(diff --pr-proof --export-report "$REPORT_DIR" --threshold "$INPUT_THRESHOLD")
+        if [ "$INPUT_NEW_ONLY" = "false" ]; then
+          ARGS+=(--all-findings)
+        else
+          ARGS+=(--new-only)
+        fi
+        if [ "$INPUT_DETERMINISTIC" != "false" ]; then
+          ARGS+=(--deterministic)
+        fi
+        if [ -n "$INPUT_ROUTES" ]; then
+          ARGS+=(--routes "$INPUT_ROUTES")
+        fi
+        if [ -n "$INPUT_MASK_SELECTORS" ]; then
+          ARGS+=(--mask "$INPUT_MASK_SELECTORS")
+        fi
+
+        if [ -n "$PREVIEW_URL" ] && [ -n "$BASE_URL" ]; then
+          ARGS+=(--url "$PREVIEW_URL" --base-url "$BASE_URL")
+        else
+          ARGS+=(--project . --base "$BASE_REF")
+        fi
+
+        set +e
+        if [ -x ./node_modules/.bin/ui-workflow ]; then
+          ./node_modules/.bin/ui-workflow "${ARGS[@]}" > "$PROOF_FILE"
+          EXIT_CODE=$?
+        else
+          npx -y "$INPUT_PACKAGE_SPEC" "${ARGS[@]}" > "$PROOF_FILE"
+          EXIT_CODE=$?
+        fi
+        set -e
+
+        if [ -f "$PROOF_FILE" ]; then
+          cat "$PROOF_FILE" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        echo "report_dir=$REPORT_DIR" >> "$GITHUB_OUTPUT"
+        echo "pr_proof_path=$PROOF_FILE" >> "$GITHUB_OUTPUT"
+        if [ "$EXIT_CODE" -eq 0 ]; then
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "passed=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload interactive Before/After HTML report
+      if: inputs.upload-artifact == 'true' && always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/ui-workflow-report/
+        if-no-files-found: ignore
+        retention-days: 14
+
+    - name: Post or update sticky PR summary comment
+      if: inputs.post-comment == 'true' && github.event_name == 'pull_request' && always()
+      uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799c91a # v7.0.1
+      env:
+        PROOF_PATH: ${{ inputs.working-directory }}/ui-workflow-proof.md
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('node:fs');
+          const proofPath = process.env.PROOF_PATH;
+          if (!proofPath || !fs.existsSync(proofPath)) return;
+          const body = fs.readFileSync(proofPath, 'utf8');
+          const marker = '<!-- ui-workflow-pr-proof -->';
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+            per_page: 100,
+          });
+          const existing = comments.find((c) => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: existing.id,
+              body,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+          }
+
+    - name: Fail check if new blocking issues were found
+      if: steps.run_diff.outputs.passed != 'true'
+      shell: bash
+      run: |
+        echo "New blocking visual, accessibility, or security issues were found in this PR."
+        exit 1
