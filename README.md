@@ -12,6 +12,27 @@ Add the 1-minute **GitHub Action** for sticky Before/After PR proofs + SARIF rep
 
 ---
 
+## Interactive Proof Viewer Preview
+
+Every PR or local diff can generate a self-contained, CSP-safe Before/After HTML proof viewer (`ui-workflow proof view`) with an interactive image slider, severity/route filters, `bundleSha256` integrity badge, and 1-click **Copy AI Fix Prompt**:
+
+![UI Workflow Interactive Proof Viewer — Before/After slider, WCAG contrast findings, and 1-click Copy AI Fix Prompt](https://raw.githubusercontent.com/Ahmed-Asif1/ui-workflow-core/main/docs/assets/proof-viewer-preview.png)
+
+---
+
+## Choose Your Path (30 Seconds)
+
+| Goal | Run this |
+| --- | --- |
+| **Verify every GitHub PR** | Add `uses: Ahmed-Asif1/ui-workflow-core@v0.2.5` (below) |
+| **Check your repo right now** | `npx @ui-workflow/core check --changed-only --compact` |
+| **Audit with live Chromium + axe-core** | `npx @ui-workflow/core audit --render` |
+| **Get a paste-ready AI fix prompt** | `npx @ui-workflow/core audit --fix-prompt` |
+| **Wire Cursor / Claude / Codex MCP** | `npx @ui-workflow/core connect --auto` |
+| **Open the local Studio visual workbench** | `npx @ui-workflow/core studio` *(Node >= 22.13)* |
+
+---
+
 ## 1-Minute GitHub Action PR Proof
 
 Drop into `.github/workflows/ui-proof.yml` to post a single sticky Before/After PR comment and interactive HTML proof report on every pull request (highlighting only newly introduced issues):
@@ -59,30 +80,27 @@ npx @ui-workflow/core proof view ./proof-bundle --out ./proof-viewer.html
 
 ---
 
-## 30-Second Quick Start
+## 30-Second Local CLI Quick Start
 
 Run directly with **`npx`** — zero global install and zero Linux `EACCES` permission errors:
 
 ```bash
-# 1. Single-call diff-aware verification after any UI edit (auto-detects running dev server)
+# 1. Diff-aware verification after any UI edit (auto-detects running dev server)
 npx @ui-workflow/core check --changed-only --compact
 
-# 2. Check any web app or monorepo root right now (auto-detects Next.js, Vite, CRA, Static HTML, or frontend/)
+# 2. Full static audit (or add --render for live Chromium + axe-core checks)
 npx @ui-workflow/core audit
 
-# 3. Watch UI/CSS files on save (<300ms cached 1-line plain-English status)
-npx @ui-workflow/core watch
+# 3. Compare your branch against main (highlights only newly introduced issues)
+npx @ui-workflow/core diff . --base main --pr-proof
 
-# 4. Open the local Studio visual workbench (Node >= 22.13.0)
-npx @ui-workflow/core studio
-
-# 3. Compare your current branch against main (shows only newly introduced issues by default)
-npx @ui-workflow/core diff . --base main
-
-# 4. Print a ready-to-paste fix list for Cursor, Claude Code, Codex, or Antigravity
+# 4. Print a ready-to-paste fix prompt for Cursor, Claude Code, Codex, or Antigravity
 npx @ui-workflow/core audit --fix-prompt
 
-# 5. Or compare a live PR preview URL against production (interactive HTML report + PR comment)
+# 5. Watch UI/CSS files on save (<300ms SHA-256 cached status line)
+npx @ui-workflow/core watch
+
+# 6. Compare a live PR preview URL against production (interactive HTML report)
 npx @ui-workflow/core diff \
   --url https://pr-42-my-app.vercel.app \
   --base-url https://my-app.vercel.app \
@@ -264,9 +282,8 @@ Compact profile (**6 daily tools**: `verify_ui_change`, `audit`, `diff`, `fix_pl
 ### Claude Plugin (`Settings → Plugins`)
 
 ```bash
-npm i -g @ui-workflow/core
 claude plugin marketplace add Ahmed-Asif1/ui-workflow-core
-claude plugin install ui-workflow@ui-design-tools
+claude plugin install ui-workflow@ui-workflow-core
 ```
 
 ---
@@ -278,6 +295,8 @@ claude plugin install ui-workflow@ui-design-tools
 | `ui-workflow audit [dir\|url]` | Scans code (and optional `--render` views at `320/390/768/1440px` + dark mode) for accessibility, WCAG contrast, overflow, and security bugs with evidence-calibrated 4-pillar scoring (`Security /30`, `Tests /25`, `UI & A11y /25`, `Depth /20`). Supports `--fix-prompt`, `--compact`, `--pr-summary`, `--sarif`, `--export-report`. |
 | `ui-workflow diff [dir\|url]` | Compares Before vs After (preview URLs, `--base main` read-only Git worktree, or saved baseline). Defaults to `--new-only`; supports `--fix-prompt`, `--mask`, `--deterministic`, `--pr-proof`, and `--export-report`. |
 | `ui-workflow proof pack [dir]` | Writes a local, redacted, SHA-256-verified Proof Bundle v1 (`manifest.json`, `findings.json`, `fix-prompt.md`, `screenshots/`) from a diff run — zero network upload. |
+| `ui-workflow proof view <bundleDir>` | Generates a self-contained, CSP-safe offline HTML proof viewer (Before/After slider, findings filters, 1-click Copy AI Fix Prompt, `bundleSha256` badge). |
+| `ui-workflow proof push <bundleDir> --endpoint <url>` | Generic, vendor-neutral Proof Bundle v1 uploader (reads `UI_WORKFLOW_UPLOAD_TOKEN` from env; verifies SHA-256 before upload; zero hardcoded SaaS URLs). |
 | `ui-workflow telemetry [status\|on\|off\|clear]` | Manages opt-in local anonymous telemetry (`~/.ui-workflow/telemetry-events.jsonl`). Off by default and automatically off in CI (`CI=true`, `GITHUB_ACTIONS`, `DO_NOT_TRACK=1`); zero network transmission. |
 | `ui-workflow init [dir]` | Auto-detects stack and pages (up to 8), creates or merges `.ui-workflow.json`, and optionally adds `--ci`, `--hook`, `--connect`, and `--agent-hooks`. |
 | `ui-workflow baseline [dir\|url]` | Saves a local visual and quality baseline in `.ui-workflow/baselines/<name>/` (or `--list` to view saved baselines). |
