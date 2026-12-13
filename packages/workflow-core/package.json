@@ -1,7 +1,7 @@
 {
   "name": "@ui-workflow/core",
-  "version": "0.2.4",
-  "description": "Local-first UI visual diff, accessibility, WCAG contrast, layout, and frontend security CLI, MCP server, and Studio workbench.",
+  "version": "0.2.5",
+  "description": "Open-source UI visual regression testing, axe-core accessibility, WCAG contrast, layout, and frontend security CLI, MCP server, Claude plugin, and GitHub Action.",
   "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"
@@ -17,15 +17,29 @@
   },
   "keywords": [
     "ui",
+    "visual-regression",
+    "visual-testing",
     "visual-diff",
     "accessibility",
+    "a11y",
+    "axe-core",
     "wcag",
+    "frontend-security",
     "security",
     "mcp",
-    "claude",
+    "mcp-server",
+    "claude-code",
+    "claude-plugin",
     "cursor",
+    "codex",
     "github-actions",
-    "playwright"
+    "playwright",
+    "nextjs",
+    "react",
+    "tailwindcss",
+    "shadcn-ui",
+    "sarif",
+    "ci-cd"
   ],
   "type": "module",
   "bin": {

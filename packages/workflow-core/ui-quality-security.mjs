@@ -111,6 +111,7 @@ import { NON_IGNORABLE_SECURITY_CHECKS, readProjectRules } from './project-rules
 
 const AUDIT_SKIP_DIRS = new Set([
   'node_modules',
+  'vendor',
   '.git',
   '.next',
   'dist',
@@ -122,6 +123,14 @@ const AUDIT_SKIP_DIRS = new Set([
   'test-results',
   'playwright-report',
 ]);
+const VENDOR_DIR_RE = /(?:^|\/)vendor\//i;
+function isVendorPath(filePath) {
+  return VENDOR_DIR_RE.test(
+    String(filePath ?? '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, ''),
+  );
+}
 const AUDIT_TEXT_EXTS = new Set([
   '.html',
   '.htm',
@@ -434,9 +443,14 @@ async function resolveProjectSource(projectDir, includeDirs = []) {
         fallbackFramework = 'unknown';
       }
       const tailwindVersion = deps.tailwindcss ?? deps['@tailwindcss/postcss'] ?? null;
+      const hasUiComponents = fallback.files.some((f) =>
+        /^(?:src\/)?components\/ui\/[^/]+\.(?:tsx|jsx|ts|js)$/i.test(f.path),
+      );
       const hasShadcn =
         relPaths.has('components.json') ||
-        Object.keys(deps).some((k) => k.startsWith('@radix-ui/'));
+        (hasUiComponents &&
+          (Boolean(deps['class-variance-authority']) ||
+            Object.keys(deps).some((k) => k.startsWith('@radix-ui/'))));
       fallbackModules = {
         framework: fallbackFramework,
         router: fallbackFramework.startsWith('nextjs') ? 'nextjs' : 'react',
@@ -467,7 +481,7 @@ async function resolveProjectSource(projectDir, includeDirs = []) {
   };
 }
 
-const AUDIT_CACHE_VERSION = 2;
+const AUDIT_CACHE_VERSION = 3;
 const AUDIT_CACHE_REL = path.join('.ui-workflow', 'audit-cache.json');
 const MAX_AUDIT_CACHE_ENTRIES = 2000;
 const MAX_AUDIT_CACHE_BYTES = 2 * 1024 * 1024;
@@ -550,7 +564,7 @@ async function writeStaticAuditCache(projectDir, cacheMap) {
   }
 }
 
-function scanSingleFileSecurityAndCraft(filePath, content, { isNextApp }) {
+function scanSingleFileSecurityAndCraft(filePath, content, { isNextApp, hasShadcn = false }) {
   const securityFindings = [];
   const craftFindings = [];
   let hasFocusVisibleStyle = false;
@@ -1043,6 +1057,7 @@ function scanSingleFileSecurityAndCraft(filePath, content, { isNextApp }) {
   }
 
   if (
+    hasShadcn &&
     isCss &&
     /--background\s*:/.test(content) &&
     /--foreground\s*:/.test(content) &&
@@ -1186,8 +1201,9 @@ function scanSingleFileSecurityAndCraft(filePath, content, { isNextApp }) {
 
 function scanSecurityAndStaticCraft(
   textFiles,
-  { framework, mustPreserve = [], cacheMap = null } = {},
+  { framework, detectedModules = null, mustPreserve = [], cacheMap = null } = {},
 ) {
+  const activeFiles = textFiles.filter((f) => !isVendorPath(f.path));
   const securityFindings = [];
   const craftFindings = [];
   let hasFocusVisibleStyle = false;
@@ -1201,11 +1217,21 @@ function scanSecurityAndStaticCraft(
 
   const isNextApp =
     framework === 'nextjs-app' ||
-    textFiles.some((f) =>
+    activeFiles.some((f) =>
       /^(?:src\/)?app\/(?:.*\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/.test(f.path),
     );
 
-  for (const file of textFiles) {
+  const hasShadcn =
+    Boolean(detectedModules?.shadcnUi?.enabled) ||
+    activeFiles.some((f) => {
+      const p = String(f.path ?? '').replace(/\\/g, '/');
+      return (
+        /(?:^|\/)components\.json$/i.test(p) ||
+        /(?:^|\/)(?:src\/)?components\/ui\/[^/]+\.(?:tsx|jsx|ts|js)$/i.test(p)
+      );
+    });
+
+  for (const file of activeFiles) {
     const filePath = String(file.path ?? '').replace(/\\/g, '/');
     const content = typeof file.content === 'string' ? file.content : '';
     if (!content) continue;
@@ -1215,13 +1241,13 @@ function scanSecurityAndStaticCraft(
     }
 
     const fileHash = file.sha256 || sha256(Buffer.from(content, 'utf8'));
-    const cacheKey = `${AUDIT_CACHE_VERSION}|${isNextApp ? 'next' : 'std'}|${filePath}|${fileHash}`;
+    const cacheKey = `${AUDIT_CACHE_VERSION}|${isNextApp ? 'next' : 'std'}|${hasShadcn ? 'shadcn' : 'plain'}|${filePath}|${fileHash}`;
     let fileResult = cacheMap?.get(cacheKey) ?? null;
     if (fileResult) {
       cacheHits++;
     } else {
       cacheMisses++;
-      fileResult = scanSingleFileSecurityAndCraft(filePath, content, { isNextApp });
+      fileResult = scanSingleFileSecurityAndCraft(filePath, content, { isNextApp, hasShadcn });
       if (cacheMap) {
         if (cacheMap.has(cacheKey)) cacheMap.delete(cacheKey);
         cacheMap.set(cacheKey, fileResult);
@@ -1241,9 +1267,9 @@ function scanSecurityAndStaticCraft(
     craftFindings.push(...fileResult.craftFindings);
   }
 
-  if (textFiles.length > 0 && hasAnimationUsage && !hasReducedMotionStyle) {
+  if (activeFiles.length > 0 && hasAnimationUsage && !hasReducedMotionStyle) {
     const motionTargetPath =
-      firstCssMotionPath ?? firstCssPath ?? firstCodeMotionPath ?? textFiles[0].path;
+      firstCssMotionPath ?? firstCssPath ?? firstCodeMotionPath ?? activeFiles[0].path;
     craftFindings.push(
       finding({
         id: 'CRAFT-REDUCED-MOTION',
@@ -1260,9 +1286,9 @@ function scanSecurityAndStaticCraft(
     );
   }
   if (
-    textFiles.length > 0 &&
+    activeFiles.length > 0 &&
     !hasFocusVisibleStyle &&
-    textFiles.some((f) => f.path.endsWith('.css'))
+    activeFiles.some((f) => f.path.endsWith('.css'))
   ) {
     craftFindings.push(
       finding({
@@ -1270,7 +1296,7 @@ function scanSecurityAndStaticCraft(
         code: 'MISSING_FOCUS_VISIBLE_STYLING',
         severity: 'low',
         category: 'accessibility',
-        path: textFiles.find((f) => f.path.endsWith('.css'))?.path ?? null,
+        path: activeFiles.find((f) => f.path.endsWith('.css'))?.path ?? null,
         line: 1,
         message:
           'Project styles do not declare an explicit :focus-visible or focus-visible: ring rule.',
@@ -1280,7 +1306,7 @@ function scanSecurityAndStaticCraft(
     );
   }
 
-  if (Array.isArray(mustPreserve) && mustPreserve.length && !textFiles.length) {
+  if (Array.isArray(mustPreserve) && mustPreserve.length && !activeFiles.length) {
     craftFindings.push(
       finding({
         id: 'CRAFT-PRESERVE-EMPTY',
@@ -1758,6 +1784,7 @@ export async function auditUiQualityAndSecurity({
   const cacheMap = useDiskCache ? await readStaticAuditCache(resolvedRoot) : null;
   const { securityFindings, craftFindings, cacheStats } = scanSecurityAndStaticCraft(sourceFiles, {
     framework: resolvedFramework,
+    detectedModules,
     mustPreserve: effectiveMustPreserve,
     cacheMap,
   });

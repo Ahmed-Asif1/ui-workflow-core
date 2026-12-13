@@ -1,8 +1,52 @@
 # `@ui-workflow/core`
 
-**Catch visual, accessibility, WCAG contrast, responsive layout, and frontend security bugs before you merge — 100% locally, with zero SaaS account or SDK code changes.**
+[![npm version](https://img.shields.io/npm/v/%40ui-workflow%2Fcore?color=2563eb&label=%40ui-workflow%2Fcore)](https://www.npmjs.com/package/@ui-workflow/core)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-22c55e)](https://github.com/Ahmed-Asif1/ui-workflow-core/blob/main/LICENSE)
+[![Node.js >= 20.11](https://img.shields.io/badge/node-%3E%3D20.11.0-339933)](https://nodejs.org/)
+[![GitHub Action](https://img.shields.io/badge/GitHub%20Action-PR%20Proof-2563eb?logo=githubactions&logoColor=white)](https://github.com/Ahmed-Asif1/ui-workflow-core)
+[![MCP Server](https://img.shields.io/badge/MCP%20Server-24%20tools%20%7C%206%20compact-6366f1)](https://github.com/Ahmed-Asif1/ui-workflow-core/blob/main/docs/mcp-directory-listing.md)
 
-`@ui-workflow/core` is a standalone CLI, local MCP server, and local desktop PWA (**UI Design Studio**) for React (Vite & Create React App), Next.js, Tailwind CSS, shadcn/ui, and static web apps. If you run it from a monorepo root, it automatically finds your web app subfolder (`frontend/`, `client/`, `web/`, `apps/web/`, etc.).
+**Open-source visual regression testing, `axe-core` accessibility, WCAG 2.2 contrast, responsive layout, and frontend security verification for every pull request — 100% local & Apache-2.0, with zero SaaS account or SDK code changes.**
+
+Add the 1-minute **GitHub Action** for sticky Before/After PR proofs + SARIF reports, install the **Claude Code plugin**, connect the **Model Context Protocol (MCP) server** to Cursor / Claude / Codex / Antigravity, or run via CLI across **Next.js**, **React** (Vite & CRA), **Tailwind CSS**, **shadcn/ui**, and static web apps (with automatic monorepo web-subfolder detection).
+
+---
+
+## 1-Minute GitHub Action PR Proof
+
+Drop into `.github/workflows/ui-proof.yml` to post a single sticky Before/After PR comment and interactive HTML proof report on every pull request (highlighting only newly introduced issues):
+
+```yaml
+name: UI PR Proof
+on: [pull_request]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  ui-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: Ahmed-Asif1/ui-workflow-core@v0.2.5
+```
+
+## 1-Command Claude Code Plugin & Offline Proof Bundles
+
+Install the MCP server, `ui-workflow` & `security-review` skills, and `/ui-workflow:ui-check` + `/ui-workflow:ui-diff` slash commands in Claude Code:
+
+```bash
+claude plugin marketplace add Ahmed-Asif1/ui-workflow-core
+claude plugin install ui-workflow@ui-workflow
+```
+
+Pack, view offline, or push redacted SHA-256 verified **Proof Bundle v1** artifacts from CI or locally:
+
+```bash
+npx @ui-workflow/core proof pack --base main --render --out ./proof-bundle
+npx @ui-workflow/core proof view ./proof-bundle --out ./proof-viewer.html
+```
 
 ---
 

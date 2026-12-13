@@ -1,6 +1,9 @@
 name: 'UI Workflow PR Proof'
-description: 'Check pull requests for newly introduced visual, accessibility, and frontend security bugs with a Before/After HTML report.'
+description: 'Visual regression diff, axe-core accessibility, WCAG contrast & frontend security PR proof with Before/After HTML.'
 author: 'UI Design Studio'
+branding:
+  icon: 'check-circle'
+  color: 'blue'
 
 inputs:
   preview-url:
@@ -55,6 +58,14 @@ inputs:
     description: 'Name of the uploaded Before/After HTML report artifact.'
     required: false
     default: 'ui-workflow-proof-report'
+  proof-upload-url:
+    description: 'Optional HTTPS upload endpoint for Proof Bundle v1 (passes the returned viewer URL to diff --proof-url).'
+    required: false
+    default: ''
+  proof-upload-token:
+    description: 'Optional Bearer upload token passed via UI_WORKFLOW_UPLOAD_TOKEN when proof-upload-url is set.'
+    required: false
+    default: ''
   github-token:
     description: 'GitHub token used to post the sticky PR comment.'
     required: false
@@ -70,6 +81,9 @@ outputs:
   pr-proof-path:
     description: 'Path to the generated PR proof Markdown file.'
     value: ${{ steps.run_diff.outputs.pr_proof_path }}
+  viewer-url:
+    description: 'Hosted proof viewer URL returned when proof-upload-url is configured.'
+    value: ${{ steps.run_diff.outputs.viewer_url }}
 
 runs:
   using: 'composite'
@@ -93,6 +107,8 @@ runs:
         INPUT_NEW_ONLY: ${{ inputs.new-only }}
         INPUT_THRESHOLD: ${{ inputs.threshold }}
         INPUT_PACKAGE_SPEC: ${{ inputs.package-spec }}
+        INPUT_PROOF_UPLOAD_URL: ${{ inputs.proof-upload-url }}
+        UI_WORKFLOW_UPLOAD_TOKEN: ${{ inputs.proof-upload-token }}
         DEPLOY_TARGET_URL: ${{ github.event.deployment_status.target_url }}
         DEPLOY_ENV_URL: ${{ github.event.deployment_status.environment_url }}
         GITHUB_BASE_REF_DEFAULT: ${{ github.base_ref }}
@@ -103,6 +119,34 @@ runs:
         BASE_REF="${INPUT_BASE_REF:-origin/${GITHUB_BASE_REF_DEFAULT:-main}}"
         REPORT_DIR="ui-workflow-report"
         PROOF_FILE="ui-workflow-proof.md"
+        BUNDLE_DIR="ui-workflow-proof-bundle"
+        VIEWER_URL=""
+
+        run_cli() {
+          if [ -x ./node_modules/.bin/ui-workflow ]; then
+            ./node_modules/.bin/ui-workflow "$@"
+          else
+            npx -y "$INPUT_PACKAGE_SPEC" "$@"
+          fi
+        }
+
+        if [ -n "$INPUT_PROOF_UPLOAD_URL" ] && [ -n "${UI_WORKFLOW_UPLOAD_TOKEN:-}" ]; then
+          PACK_ARGS=(proof pack --out "$BUNDLE_DIR")
+          if [ -n "$PREVIEW_URL" ] && [ -n "$BASE_URL" ]; then
+            PACK_ARGS+=(--url "$PREVIEW_URL" --base-url "$BASE_URL")
+          else
+            PACK_ARGS+=(--project . --base "$BASE_REF")
+          fi
+          if [ -n "$INPUT_ROUTES" ]; then
+            PACK_ARGS+=(--routes "$INPUT_ROUTES")
+          fi
+          if run_cli "${PACK_ARGS[@]}" >/dev/null 2>&1; then
+            PUSH_JSON=$(run_cli proof push "$BUNDLE_DIR" --endpoint "$INPUT_PROOF_UPLOAD_URL" --json || true)
+            if [ -n "$PUSH_JSON" ]; then
+              VIEWER_URL=$(node -e 'try { const d = JSON.parse(process.argv[1]); if (d && d.viewerUrl) process.stdout.write(d.viewerUrl); } catch {}' "$PUSH_JSON")
+            fi
+          fi
+        fi
 
         ARGS=(diff --pr-proof --export-report "$REPORT_DIR" --threshold "$INPUT_THRESHOLD")
         if [ "$INPUT_NEW_ONLY" = "false" ]; then
@@ -119,6 +163,9 @@ runs:
         if [ -n "$INPUT_MASK_SELECTORS" ]; then
           ARGS+=(--mask "$INPUT_MASK_SELECTORS")
         fi
+        if [ -n "$VIEWER_URL" ]; then
+          ARGS+=(--proof-url "$VIEWER_URL")
+        fi
 
         if [ -n "$PREVIEW_URL" ] && [ -n "$BASE_URL" ]; then
           ARGS+=(--url "$PREVIEW_URL" --base-url "$BASE_URL")
@@ -127,13 +174,8 @@ runs:
         fi
 
         set +e
-        if [ -x ./node_modules/.bin/ui-workflow ]; then
-          ./node_modules/.bin/ui-workflow "${ARGS[@]}" > "$PROOF_FILE"
-          EXIT_CODE=$?
-        else
-          npx -y "$INPUT_PACKAGE_SPEC" "${ARGS[@]}" > "$PROOF_FILE"
-          EXIT_CODE=$?
-        fi
+        run_cli "${ARGS[@]}" > "$PROOF_FILE"
+        EXIT_CODE=$?
         set -e
 
         if [ -f "$PROOF_FILE" ]; then
@@ -142,6 +184,7 @@ runs:
 
         echo "report_dir=$REPORT_DIR" >> "$GITHUB_OUTPUT"
         echo "pr_proof_path=$PROOF_FILE" >> "$GITHUB_OUTPUT"
+        echo "viewer_url=$VIEWER_URL" >> "$GITHUB_OUTPUT"
         if [ "$EXIT_CODE" -eq 0 ]; then
           echo "passed=true" >> "$GITHUB_OUTPUT"
         else

@@ -82,6 +82,7 @@ Required for zero-YAML installs, PR Check Runs / commit statuses, and 1-click de
 - **Reuse vs. second GitHub App decision**:
   - The existing GitHub App is used **only** for Firebase Auth user sign-in (identity). **Never** use Firebase's returned GitHub user OAuth token for bot comments, Check Runs, or private PR reads (it expires and carries overly broad user permissions).
   - **Decision**: Create a **dedicated installer GitHub App** for Phase B (separate callback, webhook secret, private key, and minimal repo permissions) so identity sign-in and repository bot permissions stay cleanly isolated and independently revocable.
+  - **Registered App (created 13 Dec 2026, webhook inactive until Phase B)**: Owner `Ahmed-Asif1`, App ID `6198187`, Client ID `Iv23liYBCXeEzb7iPHPB` (public identifiers only; private key & webhook secret stay strictly in Cloudflare Worker secrets, never in git).
 - **Minimal GitHub App permissions**:
   - `Pull requests: Read & write` (sticky proof comments)
   - `Checks: Read & write` (or `Commit statuses: Read & write` for approval gates)

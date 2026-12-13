@@ -205,6 +205,10 @@ function parseArgs(argv) {
     retryOnVisualDiff: true,
     proofUrl: null,
     prProof: false,
+    endpoint: null,
+    commitSha: null,
+    repo: null,
+    prNumber: null,
     yes: false,
     ci: false,
     hook: false,
@@ -410,6 +414,14 @@ function parseArgs(argv) {
     } else if (arg === '--no-retry') flags.retryOnVisualDiff = false;
     else if (arg === '--proof-url' && args[i + 1]) flags.proofUrl = args[++i];
     else if (arg.startsWith('--proof-url=')) flags.proofUrl = arg.slice('--proof-url='.length);
+    else if (arg === '--endpoint' && args[i + 1]) flags.endpoint = args[++i];
+    else if (arg.startsWith('--endpoint=')) flags.endpoint = arg.slice('--endpoint='.length);
+    else if (arg === '--commit' && args[i + 1]) flags.commitSha = args[++i];
+    else if (arg.startsWith('--commit=')) flags.commitSha = arg.slice('--commit='.length);
+    else if (arg === '--repo' && args[i + 1]) flags.repo = args[++i];
+    else if (arg.startsWith('--repo=')) flags.repo = arg.slice('--repo='.length);
+    else if (arg === '--pr' && args[i + 1]) flags.prNumber = args[++i];
+    else if (arg.startsWith('--pr=')) flags.prNumber = arg.slice('--pr='.length);
     else if (arg === '--yes' || arg === '-y') flags.yes = true;
     else if (arg === '--ci') flags.ci = true;
     else if (arg === '--hook') flags.hook = true;
@@ -476,6 +488,9 @@ function parseArgs(argv) {
       command === 'completion')
   ) {
     flags.id = positionals[1];
+    if (command === 'proof' && positionals[2]) {
+      targetArg = positionals[2];
+    }
   }
   if (
     !flags.url &&
@@ -527,6 +542,8 @@ function usageText() {
     `  ${BRAND.cliName} baseline [dir|url] [--name <name>] [--routes /,/pricing] [--mask <sel>] [--deterministic] [--url <url|auto>] [--render] [--trust-build] [--json]`,
     `  ${BRAND.cliName} diff [dir|url] [--base <ref>] [--baseline <name>] [--url <after|auto>] [--base-url <before>] [--routes /,/pricing] [--mask <sel>] [--deterministic] [--new-only | --all-findings] [--no-retry] [--proof-url <url>] [--render] [--trust-build] [--pr-proof] [--fix-prompt] [--export-report <dir>] [--threshold <0.1>] [--strict] [--json]`,
     `  ${BRAND.cliName} proof pack [dir|url] [--base <ref>] [--baseline <name>] [--render] [--out <dir>] [--json]`,
+    `  ${BRAND.cliName} proof view <bundleDir> [--out <file>] [--json]`,
+    `  ${BRAND.cliName} proof push <bundleDir> --endpoint <url> [--commit <sha>] [--repo <owner/name>] [--pr <num>] [--json]`,
     `  ${BRAND.cliName} run [recipe-id] [dir] [--list] [--export-yaml [file]] [--min-score <num>] [--routes /,/pricing] [--mask <sel>] [--deterministic] [--url <url|auto>] [--base <ref>] [--fail-fast] [--strict] [--json]`,
     `  ${BRAND.cliName} connect --auto [--write | --dry-run] [--scope user|project] [--json]`,
     `  ${BRAND.cliName} connect <cursor|antigravity|claude|desktop|codex|opencode> [--standalone | --attach --client-file <path>] [--scope user|project] [--config-path <file>] [--dry-run | --write] [--json]`,
@@ -2145,6 +2162,8 @@ export function buildCompletionScript(shellInput = '', { platform = process.plat
     'security-review': ['--project', '--base', '--sarif', '--pr-summary', '--json'],
     proof: [
       'pack',
+      'view',
+      'push',
       '--project',
       '--base',
       '--baseline',
@@ -2153,6 +2172,10 @@ export function buildCompletionScript(shellInput = '', { platform = process.plat
       '--routes',
       '--render',
       '--out',
+      '--endpoint',
+      '--commit',
+      '--repo',
+      '--pr',
       '--json',
     ],
     telemetry: ['status', 'on', 'off', 'clear', '--json'],
@@ -2458,12 +2481,44 @@ async function runWatch({ targetDir, flags }) {
 
 async function runProof({ targetDir, flags }) {
   const sub = String(flags.id || 'pack').toLowerCase();
+  const { packProofBundle, buildProofViewer, pushProofBundle } = await import('./proof-bundle.mjs');
+
+  if (sub === 'view') {
+    const outFile = flags.out ? path.resolve(flags.out) : null;
+    const viewed = await buildProofViewer({ bundleDir: targetDir, outFile });
+    if (flags.json) {
+      console.log(JSON.stringify(viewed, null, 2));
+    } else {
+      console.log(
+        `Generated interactive Proof Viewer -> ${viewed.outFile} (${viewed.screenshotCount} screenshot(s), ${viewed.bytes} bytes, sha256=${viewed.bundleSha256.slice(0, 12)})`,
+      );
+    }
+    return 0;
+  }
+
+  if (sub === 'push') {
+    const pushed = await pushProofBundle({
+      bundleDir: targetDir,
+      endpoint: flags.endpoint,
+      commitSha: flags.commitSha || process.env.GITHUB_SHA || null,
+      repo: flags.repo || process.env.GITHUB_REPOSITORY || null,
+      prNumber: flags.prNumber ?? null,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(pushed, null, 2));
+    } else {
+      console.log(
+        `Uploaded Proof Bundle v1 -> ${pushed.viewerUrl} (sha256=${pushed.bundleSha256.slice(0, 12)}${pushed.expiresAt ? `, expires=${pushed.expiresAt}` : ''})`,
+      );
+    }
+    return 0;
+  }
+
   if (sub !== 'pack') {
     throw new Error(
-      `Unsupported proof subcommand "${sub}". Only local \`ui-workflow proof pack\` is available in @ui-workflow/core.`,
+      `Unsupported proof subcommand "${sub}". Use \`ui-workflow proof pack\`, \`ui-workflow proof view <bundleDir>\`, or \`ui-workflow proof push <bundleDir> --endpoint <url>\`.`,
     );
   }
-  const { packProofBundle } = await import('./proof-bundle.mjs');
   const hasUrlPair = Boolean(flags.url && flags.baseUrl);
   const diffResult = await runVisualDiff({
     projectDir: hasUrlPair ? null : targetDir,
